@@ -98,10 +98,12 @@ pip install -r requirements.txt
 ## ⚙️ Configuración
 
 La aplicación utiliza variables de entorno para la configuración de la base de datos.
+Al iniciar, carga automáticamente las variables definidas en el archivo `.env` ubicado
+en la raíz del proyecto. Copia `.env.example` como `.env` y reemplaza sus valores.
 
 ### Variables de Entorno
 
-| Variable | Descripción | Valor por defecto |
+| Variable | Descripción | Ejemplo |
 |----------|-------------|-------------------|
 | `PG_USER` | Usuario de PostgreSQL | `postgres` |
 | `PG_PASS` | Contraseña de PostgreSQL | `1234` |

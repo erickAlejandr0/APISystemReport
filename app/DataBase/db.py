@@ -1,13 +1,18 @@
 
-import asyncpg
 import os
+from pathlib import Path
+
+import asyncpg
+from dotenv import load_dotenv
+
+load_dotenv(Path(__file__).resolve().parents[2] / ".env")
 
 DB_CONFIG = {
-    "user": os.getenv("PG_USER", "postgres"),
-    "password": os.getenv("PG_PASS", "1234"),
-    "database": os.getenv("PG_DB", "Panama"),
-    "host": os.getenv("PG_HOST", "localhost"),
-    "port": os.getenv("PG_PORT", "5432"),
+    "user": os.environ["PG_USER"],
+    "password": os.environ["PG_PASS"],
+    "database": os.environ["PG_DB"],
+    "host": os.environ["PG_HOST"],
+    "port": os.environ["PG_PORT"],
 }
 
 
