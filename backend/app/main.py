@@ -1,5 +1,8 @@
+import os
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from app.routers import capas, reportes,usuarios
 from app.DataBase.db import init_db
 from contextlib import asynccontextmanager
@@ -19,12 +22,21 @@ app = FastAPI(
 
 
 # Configuración CORS
+CORS_ORIGINS = [
+    o.strip()
+    for o in os.environ.get("CORS_ORIGINS", "http://localhost:3000").split(",")
+    if o.strip()
+]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # ajustar en producción
+    allow_origins=CORS_ORIGINS,
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Comprime las capas GeoJSON grandes
+app.add_middleware(GZipMiddleware, minimum_size=1000)
 
 
 # Incluir routers

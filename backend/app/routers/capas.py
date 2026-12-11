@@ -11,8 +11,6 @@ router = APIRouter(
 )
 VISTAS = {
     "provincias": "v_provincias_geojson",
-    "distritos": "vista_distritos",
-    "corregimientos": "vista_por_corregimientos_geojson",
     "reportes": "vista_reportes_geojson",
 }
 
