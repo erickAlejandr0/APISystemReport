@@ -38,8 +38,12 @@ Requisitos: Python 3.12, Node 22+, PostgreSQL con PostGIS.
 
 ```bash
 createdb reportes
-for f in database/schema/0*.sql database/seed/*.sql; do psql reportes -v ON_ERROR_STOP=1 -f "$f"; done
+database/aplicar.sh reportes --demo
 ```
+
+Aplica el esquema, el catálogo de incidentes y las 14 provincias (idempotente), y con `--demo` crea tres usuarios de
+prueba (`admin@api.co`, `mod@api.co`, `ciudadano@api.co`; contraseña `clave-1234`) y 10 reportes de ejemplo. **`--demo` es solo
+para una base local**: el seed se niega a correr sin una bandera explícita.
 
 **2. Backend** (puerto 8080)
 

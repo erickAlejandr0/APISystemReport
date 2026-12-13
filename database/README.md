@@ -5,6 +5,15 @@ PostgreSQL + PostGIS. Modelo simplificado: usuarios, catálogo de incidentes, **
 
 ## Orden de ejecución
 
+Lo más simple es el script, que aplica todo en orden y con `ON_ERROR_STOP` (idempotente):
+
+```bash
+database/aplicar.sh "$DATABASE_URL"        # esquema + catálogo + provincias (Neon / producción)
+database/aplicar.sh reportes --demo        # además, usuarios y reportes de ejemplo (SOLO base local)
+```
+
+Equivale a ejecutar, en este orden:
+
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f database/schema/01_extensions.sql \
@@ -13,17 +22,25 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f database/schema/04_views.sql \
   -f database/schema/05_admin.sql \
   -f database/schema/06_derivaciones.sql \
-  -f database/schema/07_prediccion.sql
-
-# Catálogo de ejemplo y provincias
-psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
+  -f database/schema/07_prediccion.sql \
   -f database/seed/01_categorias_ejemplo.sql \
   -f database/seed/02_provincias.sql
 ```
 
+**Seeds**
+
+| Archivo | Contenido |
+|---|---|
+| `seed/01_categorias_ejemplo.sql` | 3 categorías y 14 incidentes con su vigencia (`ttl_horas`). Edítalo a tu catálogo; al repetirlo se restablecen las vigencias de esos incidentes |
+| `seed/02_provincias.sql` | 14 provincias y comarcas (generado por `etl/`, no editar a mano) |
+| `seed/dev/01_demo.sql` | **Solo desarrollo.** 3 usuarios con contraseña conocida (`clave-1234`) y 10 reportes. Exige `PGOPTIONS="-c app.permitir_demo=on"`; `aplicar.sh --demo` lo pone |
+
+**Primer administrador (producción):** regístrate en la app y promuévete con
+`UPDATE usuarios SET rol='admin' WHERE lower(correo)=lower('<tu-correo>');`. No hay contraseñas de administrador en el repo.
+
 En Neon, `DATABASE_URL` es la cadena de conexión de la rama (no la guardes en el repo).
 
-Los cuatro archivos de `schema/` son **idempotentes**: para actualizar una base existente (por ejemplo, tras la Fase 1) basta con volver a ejecutarlos en el mismo orden. El seed `01_categorias_ejemplo.sql` fija la vigencia (`ttl_horas`) de cada incidente de ejemplo.
+Los archivos de `schema/` son **idempotentes**: para actualizar una base existente (por ejemplo, tras la Fase 1) basta con volver a ejecutarlos en el mismo orden. 
 
 ## Contrato con la API
 
