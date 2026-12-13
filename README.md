@@ -1,269 +1,113 @@
-<div align="center">
+# 🌎 APISystemReport
 
-# 🌎 API System Report
+Mapa ciudadano de incidentes en Panamá: la gente reporta baches, fallas de servicios y problemas ambientales sobre un mapa interactivo, y todos los ven casi en tiempo real. Incluye el clima de la zona, límites de provincias y protecciones contra spam.
 
-**API REST geoespacial para reporte ciudadano de incidentes**, desarrollada con FastAPI y soporte nativo para datos GeoJSON. Diseñada para sistemas de monitoreo territorial donde ciudadanos o instituciones reportan incidentes georreferenciados (baches, fallas de infraestructura, etc.) organizados por provincia, distrito y corregimiento.
+![FastAPI](https://img.shields.io/badge/FastAPI-0.115-009688?style=flat-square&logo=fastapi&logoColor=white)
+![Next.js](https://img.shields.io/badge/Next.js-15.5-000000?style=flat-square&logo=nextdotjs&logoColor=white)
+![PostGIS](https://img.shields.io/badge/PostgreSQL-PostGIS-336791?style=flat-square&logo=postgresql&logoColor=white)
+![MapLibre](https://img.shields.io/badge/MapLibre-GL-396CB2?style=flat-square)
 
-![Python](https://img.shields.io/badge/Python-3.10+-3776AB?style=flat-square&logo=python&logoColor=white)
-![FastAPI](https://img.shields.io/badge/FastAPI-0.115.12-009688?style=flat-square&logo=fastapi&logoColor=white)
-![PostgreSQL](https://img.shields.io/badge/PostgreSQL-PostGIS-336791?style=flat-square&logo=postgresql&logoColor=white)
-![Pydantic](https://img.shields.io/badge/Pydantic-2.11.4-E92063?style=flat-square&logo=pydantic&logoColor=white)
-![Uvicorn](https://img.shields.io/badge/Uvicorn-0.34.2-2E3440?style=flat-square)
-![License](https://img.shields.io/badge/License-Private-lightgrey?style=flat-square)
+## Arquitectura
 
-</div>
+```
+Navegador ──► Amplify (Next.js 15 + MapLibre) ──HTTPS──► Cloud Run (FastAPI) ──► Neon (PostgreSQL + PostGIS)
+     │                                                                              
+     └──► Open-Meteo (clima) · OpenFreeMap (teselas)
+```
 
----
-
-## 💡 El problema que resuelve
-
-Reportar incidentes urbanos (baches, daños en infraestructura, fallas de servicios) suele quedar disperso entre llamadas, redes sociales o quejas informales, sin ubicación exacta ni forma de agregarlos por zona geográfica. Esta API centraliza esos reportes con **coordenadas GeoJSON precisas**, permitiendo consultarlos y agruparlos por **provincia, distrito o corregimiento** — la base para cualquier dashboard de monitoreo territorial o sistema de atención ciudadana.
-
----
-
-## 📑 Tabla de Contenidos
-
-- [Características](#-características)
-- [Tecnologías](#-tecnologías)
-- [Requisitos Previos](#-requisitos-previos)
-- [Instalación](#-instalación)
-- [Configuración](#️-configuración)
-- [Uso](#-uso)
-- [Endpoints de la API](#-endpoints-de-la-api)
-- [Base de Datos](#-base-de-datos)
-- [Estructura del Proyecto](#-estructura-del-proyecto)
-
----
-
-## ✨ Características
-
-| | |
+| Carpeta | Contenido |
 |---|---|
-| 🔐 **Autenticación de usuarios** | Registro e inicio de sesión |
-| 🗺️ **Soporte GeoJSON** | Manejo de datos geoespaciales con validación de geometrías |
-| 📍 **Gestión de reportes** | Crear y categorizar reportes de incidentes |
-| 🏙️ **Capas geográficas** | Consulta de provincias, distritos, corregimientos y reportes |
-| ⚡ **Alto rendimiento** | Pool de conexiones asíncronas con asyncpg |
-| 🌐 **CORS habilitado** | Listo para integrarse con frontends |
+| [`backend/`](backend) | API FastAPI (asyncpg, JWT, límites de frecuencia), Dockerfile para Cloud Run |
+| [`frontend/`](frontend) | Next.js 15 (App Router, TypeScript, Tailwind), mapa, clima, reportes en vivo |
+| [`database/`](database) | Esquema SQL versionado, semillas, ETL de provincias (Overture Maps) |
+| [`docs/`](docs) | [Decisiones de arquitectura](docs/ARQUITECTURA.md) y [guía de despliegue](docs/DESPLIEGUE.md) |
 
----
+## Funciones
 
-## 🛠️ Tecnologías
+- Mapa a pantalla completa centrado en Panamá, con detección de tu provincia y resaltado de sus límites.
+- Clima actual de la zona seleccionada.
+- Reportar solo con el mapa y tarjetas: categoría, incidente, lugar y detalle opcional. Aparece al instante.
+- Cuenta obligatoria para reportar, con JWT de 60 min.
+- Anti-abuso en la base de datos: 5 reportes por 10 min y 30 por día por usuario, rechazo de duplicados a 50 m y solo ubicaciones dentro de Panamá. Límites por IP en login, registro y creación.
 
-| Tecnología | Versión | Descripción |
-|------------|---------|-------------|
-| [FastAPI](https://fastapi.tiangolo.com/) | `0.115.12` | Framework web moderno y de alto rendimiento |
-| [Uvicorn](https://www.uvicorn.org/) | `0.34.2` | Servidor ASGI para producción |
-| [Gunicorn](https://gunicorn.org/) | — | Servidor WSGI para despliegue |
-| [asyncpg](https://github.com/MagicStack/asyncpg) | `0.30.0` | Driver PostgreSQL asíncrono |
-| [Pydantic](https://docs.pydantic.dev/) | `2.11.4` | Validación de datos |
-| [geojson-pydantic](https://github.com/developmentseed/geojson-pydantic) | `2.0.0` | Modelos GeoJSON |
+## Correr en local
 
----
+Requisitos: Python 3.12, Node 22+, PostgreSQL con PostGIS.
 
-## 📋 Requisitos Previos
-
-- Python 3.10+
-- PostgreSQL con extensión PostGIS
-- pip o pipenv
-
----
-
-## 📦 Instalación
-
-**1. Clonar el repositorio**
+**1. Base de datos**
 
 ```bash
-git clone https://github.com/erickAlejandr0/APISystemReport.git
-cd APISystemReport
+createdb reportes
+for f in database/schema/0*.sql database/seed/*.sql; do psql reportes -v ON_ERROR_STOP=1 -f "$f"; done
 ```
 
-**2. Crear entorno virtual**
+**2. Backend** (puerto 8080)
 
 ```bash
-python -m venv venv
-source venv/bin/activate  # Linux/macOS
-# o
-venv\Scripts\activate     # Windows
-```
-
-**3. Instalar dependencias**
-
-```bash
+cd backend
+python3.12 -m venv .venv && source .venv/bin/activate
 pip install -r requirements.txt
+cp .env.example .env     # completa PG_* y JWT_SECRET (openssl rand -hex 32)
+uvicorn app.main:app --port 8080
 ```
 
----
+Documentación interactiva en `http://localhost:8080/docs`.
 
-## ⚙️ Configuración
-
-La aplicación utiliza variables de entorno para la configuración de la base de datos.
-Al iniciar, carga automáticamente las variables definidas en el archivo `.env` ubicado
-en la raíz del proyecto. Copia `.env.example` como `.env` y reemplaza sus valores.
-
-### Variables de Entorno
-
-| Variable | Descripción | Ejemplo |
-|----------|-------------|-------------------|
-| `PG_USER` | Usuario de PostgreSQL | `postgres` |
-| `PG_PASS` | Contraseña de PostgreSQL | `1234` |
-| `PG_DB` | Nombre de la base de datos | `Panama` |
-| `PG_HOST` | Host de la base de datos | `localhost` |
-| `PG_PORT` | Puerto de PostgreSQL | `5432` |
-
-### Archivo `.env` (recomendado)
-
-```env
-PG_USER=tu_usuario
-PG_PASS=tu_contraseña
-PG_DB=nombre_base_datos
-PG_HOST=localhost
-PG_PORT=5432
-```
-
-> ⚠️ Nunca subas tu `.env` real al repositorio. Usa un `.env.example` como plantilla.
-
----
-
-## 🚀 Uso
-
-### Desarrollo
+**3. Frontend** (puerto 3000)
 
 ```bash
-uvicorn app.main:app --reload --host 0.0.0.0 --port 8000
+cd frontend
+cp .env.example .env.local
+npm install && npm run dev
 ```
 
-### Producción
+## API
 
-```bash
-gunicorn app.main:app -w 4 -k uvicorn.workers.UvicornWorker -b 0.0.0.0:8000
-```
+| Método | Ruta | Descripción |
+|---|---|---|
+| POST | `/usuarios/registrar` | Crea la cuenta (409 si el correo existe) |
+| POST | `/usuarios/autenticar` | Devuelve `access_token` y datos del usuario |
+| GET | `/usuarios/me` | Perfil con rol, reputación y nivel (requiere token) |
+| GET | `/reportes/loadCategoria` | Categorías |
+| GET | `/reportes/loadIncidentes/{id}` | Incidentes de una categoría |
+| POST | `/reportes/crearReporte` | Crea un reporte (requiere token). 429 límite, 409 duplicado, 422 fuera de Panamá. `clave` (UUID) opcional para reintentos seguros |
+| GET | `/reportes/mios` | Tus reportes con su estado (requiere token) |
+| GET | `/reportes/{id}` | Detalle público: estado, votos, confianza, línea de tiempo, fotos e instituciones a las que se derivó. El frontend lo muestra en `/r/{id}` (página compartible) |
+| POST | `/reportes/{id}/votar` | `sigue` o `resuelto`; hay que estar a menos de 500 m (el autor puede cerrar el suyo) |
+| POST | `/reportes/{id}/denunciar` | Denuncia (`falso`, `duplicado`, `ofensivo`, `otro`) |
+| POST | `/reportes/{id}/fotos` | Reserva una foto (solo el autor; máx. 3 por reporte): devuelve una URL firmada para subirla directo al bucket. 501 si las fotos están desactivadas |
+| POST | `/fotos/{id}/confirmar` | Valida lo subido (tamaño ≤ 5 MB y firma JPEG/WebP real). Nivel 0 → `pendiente` (la revisa un moderador); nivel ≥ 1 → `visible` |
+| GET | `/admin/resumen`, `/admin/reportes`, `/admin/reportes/{id}`, `/admin/fotos`, `/admin/usuarios` | Panel: métricas, reportes (filtros y búsqueda), cola de fotos y usuarios. Rol `moderador` o `admin` |
+| POST | `/admin/reportes/{id}/estado`, `/admin/fotos/{id}/moderar`, `/admin/usuarios/{id}` | Acciones de moderación. Cambiar roles solo lo hace un `admin`; todo queda en la auditoría |
+| GET | `/admin/auditoria` | Registro de acciones (solo `admin`) |
+| GET/POST/PUT | `/admin/instituciones`, `/admin/instituciones/{id}/reglas[/{id_regla}]`, POST `/admin/reglas/{id}/borrar` | Instituciones destinatarias y sus reglas de ruteo (categoría, provincia, confianza mínima). Solo `admin` |
+| GET/POST | `/admin/envios`, `/admin/envios/{id}`, `/admin/mantenimiento` | Cola de envíos (reintentar/cancelar) y mantenimiento a demanda. Solo `admin` |
+| POST | `/internal/mantenimiento` | Para Cloud Scheduler: vence reportes, enruta y despacha la cola. Exige `Authorization: Bearer $MANTENIMIENTO_TOKEN` (sin token configurado responde 404) |
+| GET | `/capas/provincias` | Provincias en GeoJSON |
+| GET | `/capas/reportes?since=&limit=` | Reportes vigentes en GeoJSON; con `since` devuelve lo que cambió (incluye cierres, para retirarlos del mapa) |
 
-### Documentación interactiva
+## Variables de entorno del backend
 
-| Interfaz | URL |
-|----------|-----|
-| Swagger UI | `http://localhost:8000/docs` |
-| ReDoc | `http://localhost:8000/redoc` |
+| Variable | Descripción |
+|---|---|
+| `PG_USER`, `PG_PASS`, `PG_DB`, `PG_HOST`, `PG_PORT` | Conexión a PostgreSQL |
+| `PG_SSL` | `require` en Neon; vacío en local |
+| `CORS_ORIGINS` | Orígenes permitidos, separados por comas |
+| `JWT_SECRET` | Obligatoria, mínimo 32 caracteres |
+| `TURNSTILE_SECRET` | Opcional. Con valor, el registro exige el CAPTCHA de Cloudflare Turnstile (el frontend usa `NEXT_PUBLIC_TURNSTILE_SITE_KEY`) |
+| `JWT_EXPIRE_MIN` | Duración del token (por defecto 60) |
+| `FOTOS_BACKEND` | `gcs` (producción), `local` (desarrollo: guarda en disco y la API hace de bucket) o vacío (fotos desactivadas) |
+| `GCS_BUCKET` | Nombre del bucket privado (con `gcs`) |
+| `FOTOS_LOCAL_DIR`, `FOTOS_PUBLIC_URL` | Con `local`: carpeta de destino y URL pública de la API |
+| `MANTENIMIENTO_TOKEN` | Mínimo 32 caracteres. Habilita `POST /internal/mantenimiento` (Cloud Scheduler) |
+| `FRONTEND_URL` | URL pública del frontend; se usa en los enlaces `/r/{id}` de los envíos |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `SMTP_FROM` | Opcionales: correo saliente para instituciones con canal `correo` |
+| `ENVIOS_PERMITIR_PRIVADOS` | Solo pruebas: permite webhooks `http://` y a la red local. No usar en producción |
 
----
+## Despliegue y CI
 
-## 🔌 Endpoints de la API
+Pasos para Neon, Cloud Run, Amplify y Workload Identity en [`docs/DESPLIEGUE.md`](docs/DESPLIEGUE.md). Los workflows están en [`.github/workflows`](.github/workflows): `ci.yml` (typecheck, tests y build) y `deploy-backend.yml` (Cloud Run al cambiar `backend/`).
 
-### 👤 Usuarios `/usuarios`
+## Créditos y licencias de datos
 
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| `POST` | `/usuarios/registrar` | Registrar nuevo usuario |
-| `POST` | `/usuarios/autenticar` | Autenticar usuario existente |
-
-<details>
-<summary><b>Ejemplo: Registrar usuario</b></summary>
-
-```json
-POST /usuarios/registrar
-{
-  "nombre": "Juan",
-  "apellido": "Pérez",
-  "correo": "juan@email.com",
-  "contrasena": "miPassword123"
-}
-```
-
-</details>
-
-### 📍 Reportes `/reportes`
-
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| `POST` | `/reportes/crearReporte` | Crear nuevo reporte con geolocalización |
-| `GET` | `/reportes/loadCategoria` | Obtener categorías de incidentes |
-| `GET` | `/reportes/loadIncidentes/{id}` | Obtener incidentes por categoría |
-
-<details>
-<summary><b>Ejemplo: Crear reporte</b></summary>
-
-```json
-POST /reportes/crearReporte
-{
-  "geojson": {
-    "type": "Feature",
-    "properties": {
-      "descripcion": "Bache en la calle principal"
-    },
-    "geometry": {
-      "type": "Point",
-      "coordinates": [-79.5341, 8.9824]
-    }
-  },
-  "id_incidente": 1
-}
-```
-
-</details>
-
-### 🗺️ Capas Geográficas `/capas`
-
-| Método | Endpoint | Descripción |
-|--------|----------|-------------|
-| `GET` | `/capas/provincias` | Obtener GeoJSON de provincias |
-| `GET` | `/capas/distritos` | Obtener GeoJSON de distritos |
-| `GET` | `/capas/corregimientos` | Obtener GeoJSON de corregimientos |
-| `GET` | `/capas/reportes` | Obtener GeoJSON de reportes |
-
----
-
-## 🗄️ Base de Datos
-
-La API requiere las siguientes funciones, procedimientos y vistas en PostgreSQL:
-
-**Funciones**
-- `registrar_usuario(nombre, apellido, correo, contrasena)` — Registra usuarios
-- `autenticar_usuario(email, password)` — Autentica usuarios
-- `get_categorias()` — Retorna categorías de incidentes
-- `get_incidentes_por_categoria(id)` — Retorna incidentes por categoría
-
-**Procedimientos**
-- `insertar_reportes(geometry, properties, id_incidente)` — Inserta reportes
-
-**Vistas**
-- `v_provincias_geojson` — GeoJSON de provincias
-- `vista_distritos` — GeoJSON de distritos
-- `vista_por_corregimientos_geojson` — GeoJSON de corregimientos
-- `vista_reportes_geojson` — GeoJSON de reportes
-
----
-
-## 📁 Estructura del Proyecto
-
-```
-APISystemReport/
-├── requirements.txt          # Dependencias del proyecto
-├── README.md                 # Documentación
-└── app/
-    ├── __init__.py
-    ├── main.py                # Punto de entrada de la aplicación
-    ├── DataBase/
-    │   ├── __init__.py
-    │   └── db.py               # Configuración de conexión a BD
-    ├── Models/
-    │   ├── __init__.py
-    │   ├── ReportesModel.py     # Modelos Pydantic para reportes
-    │   └── usuariosModel.py     # Modelos Pydantic para usuarios
-    └── routers/
-        ├── __init__.py
-        ├── capas.py             # Endpoints de capas geográficas
-        ├── reportes.py          # Endpoints de reportes
-        └── usuarios.py          # Endpoints de usuarios
-```
----
-
-<div align="center">
-
-**Desarrollado por**
-
-[![GitHub](https://img.shields.io/badge/GitHub-erickAlejandr0-181717?style=flat-square&logo=github&logoColor=white)](https://github.com/erickAlejandr0)
-
-Construido con [FastAPI](https://fastapi.tiangolo.com/)
-
-</div>
+Límites de provincias derivados de [Overture Maps](https://overturemaps.org) (datos de OpenStreetMap, ODbL). Mapa © OpenStreetMap contributors, OpenMapTiles y OpenFreeMap. Clima de [Open-Meteo](https://open-meteo.com).

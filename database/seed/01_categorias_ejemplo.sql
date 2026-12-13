@@ -5,14 +5,14 @@ INSERT INTO categorias (nombre) VALUES
     ('Medio ambiente')
 ON CONFLICT (nombre) DO NOTHING;
 
-INSERT INTO incidentes (id_categoria, nombre)
-SELECT c.id_categoria, v.nombre
+INSERT INTO incidentes (id_categoria, nombre, ttl_horas)
+SELECT c.id_categoria, v.nombre, v.ttl
 FROM (VALUES
-    ('Infraestructura vial', 'Bache'),
-    ('Infraestructura vial', 'Semaforo danado'),
-    ('Servicios publicos',   'Falta de agua'),
-    ('Servicios publicos',   'Alumbrado publico danado'),
-    ('Medio ambiente',       'Basura acumulada')
-) AS v(categoria, nombre)
+    ('Infraestructura vial', 'Bache',                    720),  -- horas de vigencia del reporte
+    ('Infraestructura vial', 'Semaforo danado',          168),
+    ('Servicios publicos',   'Falta de agua',             24),
+    ('Servicios publicos',   'Alumbrado publico danado', 336),
+    ('Medio ambiente',       'Basura acumulada',         120)
+) AS v(categoria, nombre, ttl)
 JOIN categorias c ON c.nombre = v.categoria
-ON CONFLICT (id_categoria, nombre) DO NOTHING;
+ON CONFLICT (id_categoria, nombre) DO UPDATE SET ttl_horas = EXCLUDED.ttl_horas;

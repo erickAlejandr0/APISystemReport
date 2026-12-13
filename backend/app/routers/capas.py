@@ -1,14 +1,12 @@
-from fastapi import APIRouter, HTTPException, Request
-import asyncpg
-from asyncpg import Connection
-from typing import Optional
 import json
+from datetime import datetime, timezone
+from typing import Optional
 
-router = APIRouter(
-    prefix="/capas",
-    tags=["capas"]
+import asyncpg
+from fastapi import APIRouter, HTTPException, Query, Request
 
-)
+router = APIRouter(prefix="/capas", tags=["capas"])
+
 VISTAS = {
     "provincias": "v_provincias_geojson",
     "reportes": "vista_reportes_geojson",
@@ -16,19 +14,22 @@ VISTAS = {
 
 
 @router.get("/{capa}")
-async def get_mapa(capa: str, request: Request):
-    
+async def get_mapa(
+    capa: str,
+    request: Request,
+    since: Optional[datetime] = Query(None, description="Solo reportes creados después de este instante (ISO 8601)"),
+    limit: int = Query(2000, ge=1, le=5000),
+):
     if capa not in VISTAS:
-        raise HTTPException(status_code= 404,detail= f"Capa Inválida. Opciones {list(VISTAS.keys())}")
+        raise HTTPException(404, f"Capa inválida. Opciones: {list(VISTAS.keys())}")
+    if since is not None and since.tzinfo is None:
+        since = since.replace(tzinfo=timezone.utc)
     try:
-        db_pool = request.app.state.db_pool
-        async with db_pool.acquire() as conn:
-            query = f"SELECT geojson FROM {VISTAS[capa]}"
-            result = await conn.fetchrow(query)
-
-            return json.loads(result["geojson"])if result else None
-            
-    except asyncpg.PostgresError as e:
-        raise HTTPException(status_code= 500, detail= f"Error al cargar capa: {str(e)}")
-
-
+        async with request.app.state.db_pool.acquire() as conn:
+            if capa == "reportes":
+                geojson = await conn.fetchval("SELECT reportes_geojson($1, $2)", since, limit)
+            else:
+                geojson = await conn.fetchval(f"SELECT geojson FROM {VISTAS[capa]}")
+    except asyncpg.PostgresError:
+        raise HTTPException(500, "Error al cargar la capa")
+    return json.loads(geojson) if geojson else None

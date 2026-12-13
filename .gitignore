@@ -1,4 +1,16 @@
-__pycache__/ 
+__pycache__/
 .env
 env/
 .vscode/
+node_modules/
+.next/
+frontend/public/data/
+*.dump
+.venv/
+*.tsbuildinfo
+.env.local
+.env*.local
+
+# Fotos del modo FOTOS_BACKEND=local
+.media/
+backend/.media/
