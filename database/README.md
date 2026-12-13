@@ -12,7 +12,8 @@ psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
   -f database/schema/03_functions.sql \
   -f database/schema/04_views.sql \
   -f database/schema/05_admin.sql \
-  -f database/schema/06_derivaciones.sql
+  -f database/schema/06_derivaciones.sql \
+  -f database/schema/07_prediccion.sql
 
 # Catálogo de ejemplo y provincias
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 \
@@ -43,6 +44,8 @@ Los cuatro archivos de `schema/` son **idempotentes**: para actualizar una base 
 | `expirar_reportes()`, `rutear_pendientes()`, `mantenimiento_db()`, `fotos_abandonadas_reclamar()` | Mantenimiento periódico: vence reportes, encola envíos según las reglas y retira subidas abandonadas. Ver `schema/06_derivaciones.sql` |
 | `envios_reclamar(n)`, `envio_resultado(id, ok, error)` | Cola de envíos (outbox): reserva con `SKIP LOCKED` y registra el resultado (espera 5, 10, 20… min; `fallido` tras 6 intentos) |
 | `admin_instituciones()`, `admin_guardar_institucion(...)`, `admin_guardar_regla(...)`, `admin_borrar_regla(...)`, `admin_envios(estado)`, `admin_accion_envio(...)` | Administración de instituciones, reglas de ruteo y envíos (solo admin) |
+| `riesgo_calcular(corte)`, `riesgo_indice(puntaje)`, `riesgo_nivel(indice)`, vista materializada `riesgo_celdas`, `refrescar_riesgo()`, `riesgo_geojson(categoria, min, limit)` | Predicción de riesgo (Fase 4): puntaje por celda de 0.01° con decaimiento (vida media 30 días) y peso por confianza. El mantenimiento refresca la vista cada hora. Ver `schema/07_prediccion.sql` |
+| `admin_prediccion(categoria)`, `pred_top_celdas`, `pred_focos` (DBSCAN), `pred_patrones`, `pred_backtest`, `admin_refrescar_riesgo(actor)` | Lecturas del panel de predicción y recálculo a demanda (auditado) |
 | `admin_resumen()`, `admin_reportes(...)`, `admin_reporte_detalle(id)`, `admin_fotos(estado)`, `admin_usuarios(q)`, `admin_auditoria()` | Lecturas del panel (JSON). Ver `schema/05_admin.sql` |
 | `admin_set_estado_reporte(actor, id, estado, nota)`, `admin_moderar_foto(actor, id, accion, nota)`, `admin_set_usuario(actor, id, rol, baneado)` | Acciones del panel; cada una escribe en `auditoria`. `PR012` no puedes modificarte, `PR013` sin permiso (solo `admin` cambia roles o toca a otros admins) |
 | `reporte_detalle(id, id_usuario?)`, `mis_reportes(id_usuario)` | JSON de detalle público (con línea de tiempo) y de los reportes del usuario |

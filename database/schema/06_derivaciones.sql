@@ -54,10 +54,12 @@ LANGUAGE plpgsql AS $$
 DECLARE
     v_exp INTEGER;
     v_rut INTEGER;
+    v_rie INTEGER;
 BEGIN
     v_exp := expirar_reportes();
     v_rut := rutear_pendientes();
-    RETURN jsonb_build_object('expirados', v_exp, 'encolados', v_rut)::text;
+    v_rie := refrescar_riesgo();   -- Fase 4 (07_prediccion.sql): recalcula la vista de riesgo
+    RETURN jsonb_build_object('expirados', v_exp, 'encolados', v_rut, 'celdas_riesgo', v_rie)::text;
 END;
 $$;
 

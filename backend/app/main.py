@@ -7,7 +7,7 @@ from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from slowapi.middleware import SlowAPIMiddleware
 from app import almacen
-from app.routers import admin, capas, fotos, interno, media, reportes, usuarios
+from app.routers import admin, capas, fotos, interno, media, prediccion, reportes, usuarios
 from app.security import limiter
 from app.DataBase.db import init_db
 from contextlib import asynccontextmanager
@@ -66,5 +66,6 @@ app.include_router(usuarios.router)
 app.include_router(fotos.router)
 app.include_router(admin.router)
 app.include_router(interno.router)
+app.include_router(prediccion.router)
 if almacen.BACKEND == "local":  # solo desarrollo
     app.include_router(media.router)

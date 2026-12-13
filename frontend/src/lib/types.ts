@@ -125,5 +125,28 @@ export type Envio = {
   estado: EstadoEnvio; intentos: number; proximo_intento: string; ultimo_error: string | null; creado_en: string; enviado_en: string | null;
 };
 export type ResumenMantenimiento = {
-  expirados: number; encolados: number; enviados: number; fallidos: number; fotos_abandonadas: number; objetos_borrados: number;
+  expirados: number; encolados: number; enviados: number; fallidos: number; fotos_abandonadas: number; objetos_borrados: number; celdas_riesgo: number;
+};
+
+export type NivelRiesgo = "bajo" | "medio" | "alto";
+export type RiesgoFC = {
+  type: "FeatureCollection"; generado_en: string | null;
+  features: { type: "Feature"; geometry: { type: "Polygon"; coordinates: number[][][] };
+    properties: { riesgo: number; nivel: NivelRiesgo; reportes: number; recientes: number } }[];
+};
+export type PrediccionCelda = {
+  lon: number; lat: number; riesgo: number; nivel: NivelRiesgo; reportes: number; recientes: number;
+  categoria_top: string; ultimo_reporte: string; provincia: string | null;
+};
+export type PrediccionFoco = {
+  lon: number; lat: number; reportes: number; ultimos_7d: number; previos_7d: number; tendencia: "sube" | "baja" | "estable";
+  categoria_top: string; ultimo_reporte: string; provincia: string | null;
+};
+export type AdminPrediccion = {
+  generado_en: string | null;
+  parametros: { celda_km: number; vida_media_dias: number; foco_dias: number; foco_min_reportes: number };
+  celdas: PrediccionCelda[]; focos: PrediccionFoco[];
+  patrones: { por_hora: number[]; por_dia: number[]; total: number };
+  backtest: { dias: number; celdas_con_historial: number; celdas_evaluadas: number; aciertos: number;
+    tasa_modelo: number | null; tasa_base: number | null; suficiente: boolean };
 };

@@ -58,7 +58,7 @@ export default function Resumen({ ir }: { ir: (t: "reportes" | "fotos" | "usuari
           </ul>
         </Tarjeta>
       </div>
-      <p className="text-xs text-slate-400">{r.resueltos} resueltos · {r.rechazados} rechazados en total. La predicción de zonas de riesgo llega en una fase posterior.</p>
+      <p className="text-xs text-slate-400">{r.resueltos} resueltos · {r.rechazados} rechazados en total.</p>
     </div>
   );
 }

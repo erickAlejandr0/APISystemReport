@@ -1,14 +1,16 @@
 "use client";
 
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import MapGL, { Layer, Marker, Source, type LayerProps, type MapLayerMouseEvent, type MapRef } from "react-map-gl/maplibre";
 import type { FeatureCollection } from "geojson";
-import { ApiError, api, subirFoto } from "@/lib/api";
+import { ApiError, api, prediccion, subirFoto } from "@/lib/api";
+import { esperaMs, esReintentable, featureDe, idTemporal, type Pendiente } from "@/lib/cola";
 import { contarPorProvincia, filtrar, type Tiempo } from "@/lib/filtros";
 import { cajaDe, centroDeCaja, colorDe, provinciaDePunto } from "@/lib/geo";
 import { useReportesEnVivo, useUbicacion } from "@/lib/hooks";
+import { useColaOffline } from "@/lib/useCola";
 import { useSesion } from "@/lib/session";
 import type { MiReporte, ProvinciaFeature, ProvinciasFC, ReporteFeature, ResultadoVoto, TipoVoto } from "@/lib/types";
 import AuthCard from "./AuthCard";
@@ -45,6 +47,15 @@ const capaPuntos: LayerProps = {
     "circle-opacity": ["case", ["boolean", ["get", "pendiente"], false], 0.5, 1] },
 };
 
+// Zonas de riesgo (prediccion): de amarillo a rojo segun el indice 0-100.
+const capaRiesgo: LayerProps = {
+  id: "riesgo-fill", type: "fill",
+  paint: {
+    "fill-color": ["step", ["get", "riesgo"], "#facc15", 34, "#fb923c", 67, "#dc2626"],
+    "fill-opacity": ["step", ["get", "riesgo"], 0.3, 34, 0.4, 67, 0.5],
+  },
+};
+
 type Panel = null | "auth" | "reporte" | "mios";
 
 export default function MapaApp() {
@@ -65,10 +76,40 @@ export default function MapaApp() {
   const [menuUsuario, setMenuUsuario] = useState(false);
   const [filtroCategoria, setFiltroCategoria] = useState<string | null>(null);
   const [filtroTiempo, setFiltroTiempo] = useState<Tiempo>("todo");
+  const [verRiesgo, setVerRiesgo] = useState(false);
   const envios = useRef<number[]>([]);
   const autoUbicado = useRef(false);
 
+  const riesgo = useQuery({
+    queryKey: ["riesgo", filtroCategoria], queryFn: () => prediccion.riesgo(filtroCategoria),
+    enabled: verRiesgo, staleTime: 5 * 60_000,
+  });
+
   const avisar = useCallback((tipo: Aviso["tipo"], texto: string) => setAviso({ tipo, texto, id: Date.now() }), []);
+
+  // Reportes guardados sin conexion: cuando el servidor los confirma se cambian por el real y se suben sus fotos.
+  const alEnviado = useCallback(async (p: Pendiente, idReporte: number) => {
+    const optimista = featureDe(p);
+    qc.invalidateQueries({ queryKey: ["mios"] });
+    reemplazar(idTemporal(p), { ...optimista, properties: { ...optimista.properties, id_reporte: idReporte, pendiente: false } });
+    if (p.fotos.length === 0) return avisar("ok", "¡Reporte enviado! Gracias por avisar.");
+    avisar("info", "Reporte enviado. Subiendo fotos…");
+    // En segundo plano: el reporte ya esta en el mapa; una foto fallida no lo afecta.
+    const res = await Promise.allSettled(p.fotos.map((f) => subirFoto(idReporte, f)));
+    const fallidas = res.filter((x) => x.status === "rejected").length;
+    const enRevision = res.some((x) => x.status === "fulfilled" && x.value === "pendiente");
+    qc.invalidateQueries({ queryKey: ["detalle"] });
+    avisar(fallidas ? "error" : "ok", fallidas
+      ? `Reporte enviado, pero ${fallidas === 1 ? "una foto no se pudo subir" : `${fallidas} fotos no se pudieron subir`}.`
+      : enRevision ? "¡Reporte enviado! Tus fotos se verán cuando un moderador las revise." : "¡Reporte enviado con fotos!");
+  }, [qc, reemplazar, avisar]);
+
+  const cola = useColaOffline({
+    idUsuario: usuario?.id_usuario ?? null,
+    alRestaurar: (ps) => ps.forEach((p) => agregarOptimista(featureDe(p))),
+    alEnviado,
+    alDescartado: (p, motivo) => { quitar(idTemporal(p)); if (motivo) avisar("error", motivo); },
+  });
 
   // Provincias: estatico, cacheable, se descarga una sola vez.
   useEffect(() => {
@@ -190,43 +231,35 @@ export default function MapaApp() {
     envios.current = envios.current.filter((t) => ahora - t < VENTANA_MS);
     if (envios.current.length >= MAX_VENTANA) return avisar("error", "Has enviado muchos reportes. Intenta de nuevo en unos minutos.");
 
-    const idTemp = `tmp-${ahora}`;
-    const optimista: ReporteFeature = {
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [pin.lon, pin.lat] },
-      properties: {
-        id_reporte: idTemp, id_incidente: incidente.id_incidente, incidente: incidente.nombre, categoria: categoria.nombre,
-        provincia: provinciaPin, creado_en: new Date().toISOString(), descripcion: descripcion || undefined,
-        actualizado_en: new Date().toISOString(), expira_en: new Date(ahora + 86_400_000).toISOString(),
-        estado: "activo", votos_sigue: 0, votos_resuelto: 0, confianza: 20,
-        color: colorDe(categoria.nombre), pendiente: true,
-      },
+    const reg: Pendiente = {
+      clave: crypto.randomUUID(), // un reintento del mismo envio (incluido el de la cola) no crea un duplicado
+      id_usuario: usuario?.id_usuario ?? 0, lon: pin.lon, lat: pin.lat, id_incidente: incidente.id_incidente,
+      incidente: incidente.nombre, categoria: categoria.nombre, provincia: provinciaPin, descripcion: descripcion || undefined,
+      fotos, creado_en: ahora, intentos: 0, proximo: 0,
     };
+    const idTemp = idTemporal(reg);
     setEnviando(true);
-    agregarOptimista(optimista); // aparece al instante
+    agregarOptimista(featureDe(reg)); // aparece al instante
     mapRef.current?.flyTo({ center: [pin.lon, pin.lat], zoom: Math.max(mapRef.current.getZoom(), 13), duration: 900 });
     cerrarPanel();
     try {
       const r = await api.crearReporte({
-        lon: pin.lon, lat: pin.lat, id_incidente: incidente.id_incidente, descripcion: descripcion || undefined,
-        clave: crypto.randomUUID(), // un reintento del mismo envio no crea un duplicado
+        lon: pin.lon, lat: pin.lat, id_incidente: incidente.id_incidente, descripcion: descripcion || undefined, clave: reg.clave,
       });
-      qc.invalidateQueries({ queryKey: ["mios"] });
       envios.current.push(ahora);
-      reemplazar(idTemp, { ...optimista, properties: { ...optimista.properties, id_reporte: r.id_reporte, pendiente: false } });
-      if (fotos.length === 0) avisar("ok", "¡Reporte enviado! Gracias por avisar.");
-      else {
-        avisar("info", "Reporte enviado. Subiendo fotos…");
-        // En segundo plano: el reporte ya esta en el mapa; una foto fallida no lo afecta.
-        const res = await Promise.allSettled(fotos.map((f) => subirFoto(r.id_reporte, f)));
-        const fallidas = res.filter((x) => x.status === "rejected").length;
-        const enRevision = res.some((x) => x.status === "fulfilled" && x.value === "pendiente");
-        qc.invalidateQueries({ queryKey: ["detalle"] });
-        avisar(fallidas ? "error" : "ok", fallidas
-          ? `Reporte enviado, pero ${fallidas === 1 ? "una foto no se pudo subir" : `${fallidas} fotos no se pudieron subir`}.`
-          : enRevision ? "¡Reporte enviado! Tus fotos se verán cuando un moderador las revise." : "¡Reporte enviado con fotos!");
-      }
+      await alEnviado(reg, r.id_reporte);
     } catch (err) {
+      if (esReintentable(err)) {
+        // Sin red (o servidor caido): se guarda y se envia solo al volver la senal.
+        try {
+          await cola.registrar({ ...reg, intentos: 1, proximo: Date.now() + esperaMs(1) });
+          avisar("info", "Sin conexión: tu reporte quedó guardado y se enviará solo cuando vuelva la señal.");
+          return;
+        } catch (e) {
+          quitar(idTemp);
+          return avisar("error", e instanceof Error ? e.message : "No se pudo guardar el reporte.");
+        }
+      }
       quitar(idTemp); // revierte
       avisar("error", err instanceof ApiError ? err.message : "No se pudo enviar el reporte.");
     } finally {
@@ -249,6 +282,12 @@ export default function MapaApp() {
         onMouseLeave={() => setHover(null)}
         attributionControl={{ compact: true }}
       >
+        {verRiesgo && riesgo.data && (
+          <Source id="riesgo" type="geojson" data={riesgo.data as unknown as FeatureCollection}>
+            <Layer {...capaRiesgo} />
+          </Source>
+        )}
+
         <Source id="provincias" type="geojson" data={provFC}>
           <Layer {...capaRelleno} />
           <Layer id="prov-hover" type="fill" filter={filtroHover} paint={{ "fill-color": "#4f46e5", "fill-opacity": 0.12 }} />
@@ -325,6 +364,15 @@ export default function MapaApp() {
       <div className="pointer-events-none absolute bottom-24 left-3 z-10 flex flex-col gap-2 sm:bottom-6 sm:left-4">
         {ubic.estado === "denegado" && <Nota>📍 Sin permiso de ubicación: elige tu provincia arriba.</Nota>}
         {errorEnVivo && <Nota>⚠️ Sin conexión con el servidor. Reintentando…</Nota>}
+        {cola.pendientes > 0 && (
+          <Nota>
+            ⏳ {cola.pendientes} {cola.pendientes === 1 ? "reporte espera" : "reportes esperan"} conexión
+            <span className="ml-2 inline-flex gap-2">
+              <button type="button" className="font-semibold text-indigo-700 underline" onClick={() => void cola.vaciar()}>Reintentar</button>
+              <button type="button" className="text-rose-700 underline" onClick={() => void cola.descartarTodo()}>Descartar</button>
+            </span>
+          </Nota>
+        )}
       </div>
 
       {/* Botones flotantes */}
@@ -335,6 +383,25 @@ export default function MapaApp() {
             🎯
           </button>
         )}
+        {verRiesgo && (
+          <div className="vidrio pointer-events-auto rounded-2xl px-3 py-2 text-xs" role="status">
+            <p className="font-semibold">
+              Zonas de riesgo{filtroCategoria ? ` · ${filtroCategoria}` : ""}
+              {riesgo.isLoading && " · cargando…"}
+              {riesgo.isError && " · no disponible"}
+              {riesgo.data && riesgo.data.features.length === 0 && " · sin zonas aún"}
+            </p>
+            <div className="mt-1 flex items-center gap-3 text-slate-600">
+              {[["#facc15", "Bajo"], ["#fb923c", "Medio"], ["#dc2626", "Alto"]].map(([c, t]) => (
+                <span key={t} className="flex items-center gap-1"><span className="size-2.5 rounded-sm" style={{ background: c }} aria-hidden />{t}</span>
+              ))}
+            </div>
+          </div>
+        )}
+        <button type="button" aria-pressed={verRiesgo} onClick={() => setVerRiesgo((v) => !v)}
+          className={`btn pointer-events-auto px-4 py-2.5 text-sm ${verRiesgo ? "bg-rose-600 text-white" : "vidrio"}`}>
+          🔥 Riesgo
+        </button>
         {panel !== "reporte" && (
           <motion.button type="button" onClick={abrirReporte} whileHover={{ scale: 1.04 }} whileTap={{ scale: 0.96 }}
             className="btn pointer-events-auto bg-indigo-600 px-6 py-3.5 text-base text-white shadow-xl shadow-indigo-600/40 hover:bg-indigo-700">

@@ -1,5 +1,5 @@
 import type {
-  AdminAuditoria, AdminFoto, AdminInstituciones, Envio, EstadoEnvio, ResumenMantenimiento, AdminReporte, AdminReporteDetalle, AdminResumen, AdminUsuario, Categoria, Incidente, MiReporte, MotivoDenuncia, ReporteDetalle, ReporteFeature, ReportesFC,
+  AdminAuditoria, AdminFoto, AdminPrediccion, RiesgoFC, AdminInstituciones, Envio, EstadoEnvio, ResumenMantenimiento, AdminReporte, AdminReporteDetalle, AdminResumen, AdminUsuario, Categoria, Incidente, MiReporte, MotivoDenuncia, ReporteDetalle, ReporteFeature, ReportesFC,
   ResultadoVoto, Rol, TipoVoto, Usuario,
 } from "./types";
 import { colorDe } from "./geo";
@@ -132,4 +132,10 @@ export const admin = {
   accionEnvio: (id: number, accion: "reintentar" | "cancelar") =>
     req<{ estado: EstadoEnvio }>(`/admin/envios/${id}`, { method: "POST", body: { accion } }),
   mantenimiento: () => req<ResumenMantenimiento>("/admin/mantenimiento", { method: "POST" }),
+  prediccion: (categoria?: string) => req<AdminPrediccion>(`/admin/prediccion${qs({ categoria })}`),
+  refrescarPrediccion: () => req<{ filas: number }>("/admin/prediccion/refrescar", { method: "POST" }),
+};
+
+export const prediccion = {
+  riesgo: (categoria?: string | null) => req<RiesgoFC>(`/prediccion/riesgo${qs({ categoria })}`),
 };

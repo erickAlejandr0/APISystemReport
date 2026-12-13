@@ -8,11 +8,12 @@ import AuthCard from "../AuthCard";
 import Auditoria from "./Auditoria";
 import Derivaciones from "./Derivaciones";
 import Fotos from "./Fotos";
+import Prediccion from "./Prediccion";
 import Reportes from "./Reportes";
 import Resumen from "./Resumen";
 import Usuarios from "./Usuarios";
 
-type Pestana = "resumen" | "reportes" | "fotos" | "usuarios" | "derivaciones" | "auditoria";
+type Pestana = "resumen" | "reportes" | "fotos" | "usuarios" | "prediccion" | "derivaciones" | "auditoria";
 
 export default function AdminApp() {
   const { usuario, cargando, logout } = useSesion();
@@ -50,6 +51,7 @@ export default function AdminApp() {
     { id: "reportes", t: "Reportes", n: resumen.data?.denunciados },
     { id: "fotos", t: "Fotos", n: resumen.data?.fotos_pendientes },
     { id: "usuarios", t: "Usuarios" },
+    { id: "prediccion", t: "Predicción" },
     ...(esAdmin ? [{ id: "derivaciones" as const, t: "Derivaciones" }, { id: "auditoria" as const, t: "Auditoría" }] : []),
   ];
 
@@ -77,6 +79,7 @@ export default function AdminApp() {
         {tab === "reportes" && <Reportes />}
         {tab === "fotos" && <Fotos />}
         {tab === "usuarios" && <Usuarios yo={usuario.id_usuario} esAdmin={!!esAdmin} />}
+        {tab === "prediccion" && <Prediccion esAdmin={!!esAdmin} />}
         {tab === "derivaciones" && esAdmin && <Derivaciones />}
         {tab === "auditoria" && esAdmin && <Auditoria />}
       </main>

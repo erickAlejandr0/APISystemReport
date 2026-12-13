@@ -263,3 +263,22 @@ async def ejecutar_mantenimiento(request: Request, _=Depends(solo_admin)):
         return await mantenimiento.ejecutar(request.app.state.db_pool)
     except asyncpg.PostgresError as e:
         raise traducir(e, "No se pudo ejecutar el mantenimiento")
+
+
+# --- Fase 4: prediccion de riesgo (moderador y admin ven; solo admin recalcula) ----------------
+
+@router.get("/prediccion")
+@limiter.limit("30/minute")
+async def prediccion(request: Request, categoria: str | None = Query(None, max_length=80), _=Depends(moderador)):
+    return await _json(request, "SELECT admin_prediccion($1)", categoria, error="Error al cargar la predicción")
+
+
+@router.post("/prediccion/refrescar")
+@limiter.limit("10/minute")
+async def refrescar_prediccion(request: Request, actor=Depends(solo_admin)):
+    try:
+        async with request.app.state.db_pool.acquire() as conn:
+            filas = await conn.fetchval("SELECT admin_refrescar_riesgo($1)", actor["id_usuario"])
+    except asyncpg.PostgresError as e:
+        raise traducir(e, "No se pudo recalcular el riesgo")
+    return {"filas": filas}

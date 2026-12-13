@@ -14,6 +14,7 @@ type Sesion = {
 
 const Ctx = createContext<Sesion | null>(null);
 const CLAVE = "sr.sesion";
+const guardar = (token: string, usuario: Usuario) => sessionStorage.setItem(CLAVE, JSON.stringify({ token, usuario }));
 
 export function SesionProvider({ children }: { children: ReactNode }) {
   const [usuario, setUsuario] = useState<Usuario | null>(null);
@@ -26,14 +27,22 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   // sessionStorage: la sesion muere al cerrar la pestana y el token dura 60 min.
+  // Se guarda tambien el usuario: si al recargar no hay red, la sesion sigue (y con ella la cola de reportes sin
+  // conexion). El servidor siempre verifica el token y el rol; un 401 cierra la sesion (setOnUnauthorized).
   useEffect(() => {
     setOnUnauthorized(logout);
     const guardada = sessionStorage.getItem(CLAVE);
     if (guardada) {
       try {
-        const { token } = JSON.parse(guardada) as { token: string };
+        const { token, usuario: previo } = JSON.parse(guardada) as { token: string; usuario?: Usuario };
         setToken(token);
-        api.me().then(setUsuario).catch(logout).finally(() => setCargando(false));
+        if (previo) {
+          setUsuario(previo);
+          setCargando(false);
+          api.me().then((u) => { setUsuario(u); guardar(token, u); }).catch(() => undefined);
+        } else {
+          api.me().then((u) => { setUsuario(u); guardar(token, u); }).catch(logout).finally(() => setCargando(false));
+        }
       } catch {
         logout();
         setCargando(false);
@@ -45,7 +54,7 @@ export function SesionProvider({ children }: { children: ReactNode }) {
   const login = useCallback(async (email: string, password: string) => {
     const r = await api.login(email, password);
     setToken(r.access_token);
-    sessionStorage.setItem(CLAVE, JSON.stringify({ token: r.access_token }));
+    guardar(r.access_token, r.usuario);
     setUsuario(r.usuario);
   }, []);
 

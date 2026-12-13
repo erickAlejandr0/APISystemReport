@@ -83,6 +83,8 @@ npm install && npm run dev
 | GET/POST/PUT | `/admin/instituciones`, `/admin/instituciones/{id}/reglas[/{id_regla}]`, POST `/admin/reglas/{id}/borrar` | Instituciones destinatarias y sus reglas de ruteo (categoría, provincia, confianza mínima). Solo `admin` |
 | GET/POST | `/admin/envios`, `/admin/envios/{id}`, `/admin/mantenimiento` | Cola de envíos (reintentar/cancelar) y mantenimiento a demanda. Solo `admin` |
 | POST | `/internal/mantenimiento` | Para Cloud Scheduler: vence reportes, enruta y despacha la cola. Exige `Authorization: Bearer $MANTENIMIENTO_TOKEN` (sin token configurado responde 404) |
+| GET | `/prediccion/riesgo?categoria=&min_riesgo=15` | Zonas de riesgo (celdas de ~1 km, índice 0-100) como polígonos GeoJSON. Público y agregado; se cachea 5 min |
+| GET/POST | `/admin/prediccion`, `/admin/prediccion/refrescar` | Panel de predicción: ranking de celdas, focos (DBSCAN), patrones por hora/día y retroprueba. Ver: `moderador` o `admin`; recalcular: solo `admin` |
 | GET | `/capas/provincias` | Provincias en GeoJSON |
 | GET | `/capas/reportes?since=&limit=` | Reportes vigentes en GeoJSON; con `since` devuelve lo que cambió (incluye cierres, para retirarlos del mapa) |
 

@@ -73,7 +73,8 @@ Las URLs firmadas duran 10 min (subida) y 15 min (lectura); el archivo no puede 
 
 ```bash
 psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -f database/schema/02_tables.sql -f database/schema/03_functions.sql \
-  -f database/schema/04_views.sql -f database/schema/05_admin.sql -f database/schema/06_derivaciones.sql
+  -f database/schema/04_views.sql -f database/schema/05_admin.sql -f database/schema/06_derivaciones.sql \
+  -f database/schema/07_prediccion.sql
 ```
 
 **Cloud Run:** define el token del mantenimiento y la URL del frontend (opcional: SMTP para instituciones por correo).
@@ -100,6 +101,16 @@ un admin puede reintentarlo). También puede lanzarse a mano con «Ejecutar mant
 privada) o `correo` (requiere `SMTP_*`). Cada webhook recibe un `POST` JSON y, si tiene secreto, la cabecera
 `X-Reportes-Firma: sha256=<hmac>` calculada como `HMAC_SHA256(secreto, X-Reportes-Timestamp + "." + cuerpo)`. Responde `2xx` para confirmar;
 cualquier otra respuesta se reintenta.
+
+## 2d. Predicción de riesgo (Fase 4)
+
+Solo requiere aplicar `database/schema/07_prediccion.sql` en Neon (incluido en el comando de la sección 2c; es idempotente) y
+redesplegar. La vista `riesgo_celdas` se recalcula en cada ejecución del mantenimiento (cada hora), así que no hay un job
+adicional. Se puede forzar en **/admin → Predicción → Recalcular ahora**. En el mapa, el botón **🔥 Riesgo** pinta las celdas.
+
+El modelo es deliberadamente simple y explicable (celdas de ~1 km, peso por reciente y confiable, focos con DBSCAN). El panel
+incluye una *retroprueba* que compara sus aciertos contra el azar; hace falta historial (≥ 10 celdas de hace 30 días) para que
+muestre un resultado.
 
 ## 3. Amplify (frontend)
 
